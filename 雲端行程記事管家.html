@@ -83,7 +83,7 @@
 
     const connectButton = drive?.querySelector('.connect');
     const driveState = drive?.querySelector('#driveState');
-    const updateDrivePrompt = () => connectButton?.classList.toggle('drive-needs-attention', !/已連結/.test(driveState?.textContent || ''));
+    const updateDrivePrompt = () => connectButton?.classList.toggle('drive-needs-attention', /尚未連結/.test(driveState?.textContent || '')) /* 僅從未連結時提示；授權到期不閃動 */;
     updateDrivePrompt();
     if (driveState) new MutationObserver(updateDrivePrompt).observe(driveState, { childList: true, characterData: true, subtree: true });
 
@@ -316,7 +316,10 @@
   const KEY_TOKEN='notebookGoogleToken', KEY_EXPIRY='notebookGoogleTokenExpiry';
   let tokenExpiry=Number(localStorage.getItem(KEY_EXPIRY)||0);
   const tokenValid=()=>!!token&&Date.now()<tokenExpiry-60000;
-  const setDriveState=connected=>{document.getElementById('driveState').textContent=connected?'Google Drive 已連結':'尚未連結帳戶';const button=document.querySelector('.connect');if(button){button.textContent=connected?'重新連結':'連結 Google Drive';button.classList.toggle('is-connected',connected);}};
+  // Google 授權約一小時到期；記住曾連結過，以區分「授權到期」與「從未連結」。
+  const KEY_LINKED='notebookDriveLinked';
+  const linkedBefore=()=>{const flag=localStorage.getItem(KEY_LINKED);return flag===null?!!localStorage.getItem('notebookLastSync'):flag==='1';};
+  const setDriveState=connected=>{if(connected)localStorage.setItem(KEY_LINKED,'1');const known=connected||linkedBefore();document.getElementById('driveState').textContent=connected?'Google Drive 已連結':known?'授權已到期':'尚未連結帳戶';const button=document.querySelector('.connect');if(button){button.textContent=known?'重新連結':'連結 Google Drive';button.classList.toggle('is-connected',known);}};
   const clearToken=()=>{token='';tokenExpiry=0;localStorage.removeItem(KEY_TOKEN);localStorage.removeItem(KEY_EXPIRY);setDriveState(false);};
   const driveQuote=value=>String(value).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
   const api = async (url, opt = {}) => {
@@ -481,7 +484,7 @@
     await syncMonth();
     const count=await refreshDrafts();if(count)window.showToast(`Google Drive 已連結，有 ${count} 份草稿待上傳`);
   };
-  window.notebookDisconnect=clearToken;
+  window.notebookDisconnect=()=>{localStorage.setItem(KEY_LINKED,'0');clearToken();};
   window.notebookRestoreHidden=()=>{const count=hiddenCalendarEvents.size+hiddenDriveNotes.size;hiddenCalendarEvents.clear();hiddenDriveNotes.clear();localStorage.removeItem('notebookHiddenCalendarEvents');localStorage.removeItem('notebookHiddenDriveNotes');if(count&&tokenValid())syncMonth();return count;};
   // 不自動彈出授權；重新整理後若先前授權仍在一小時效期內則沿用，逾期即清除。
   if(tokenValid())setDriveState(true);else clearToken();
